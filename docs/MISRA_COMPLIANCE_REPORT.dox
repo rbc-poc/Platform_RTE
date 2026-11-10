@@ -1,6 +1,19 @@
 ///\page platformrte_docs_MISRA_COMPLIANCE_REPORT MISRA C:2012 Compliance Report
 ///
-///Date: 2026-09-28 (see "update 25" note below)
+///Date: 2026-11-10 (see "update 26" note below)
+///
+///**2026-11-10, update 26 (log forwarders `rte_log_register_forward()` / `rte_log_unregister_forward()`,
+///REQ-OAL-LOG-018; ADR-042 header split):** manual review of `src/oal/log/rte_log.c` and of
+///`include/rte/oal/log/rte_log.h` (now in RTEC_Platform_Interfaces); `cppcheck 2.19 --enable=style --addon=misra
+///--std=c99` run on `src/oal/log/rte_log.c` before and after the change (local container image with cppcheck added,
+///no licensed rule texts). Delta against the previous revision: Rule 8.7 +2 (the two new public functions have no
+///caller in this translation unit - same bucket as every public API) and Rule 11.1 +2, reported on
+///`s_forwards[free_slot] = fn;` and `rte_log_forward_fn fn = s_forwards[i];`: both assign a `rte_log_forward_fn` to a
+///`rte_log_forward_fn`, no conversion takes place, so both are addon false positives. Rule 15.5 unchanged (the new
+///functions are single-exit). Fixed-size forwarder table (2 slots), no allocation, no recursion; a forwarder's own
+///re-entry is the forwarder's concern (documented in the header). ADR-042 moved every other public header to
+///RTEC_Platform_Interfaces and Platform_SCP_BSP without changing their content, so no other finding moved.
+///`ctest` 43/43 (`test_rte_log` extended with the forwarder cases).
 ///
 ///**2026-09-28, update 25 (secure random seam: `rte_random_fill()` / `rte_osadapter_random_register()`,
 ///REQ-OAL-RANDOM-001/010/011):** manual review of `include/rte/oal/random/rte_random.h`,

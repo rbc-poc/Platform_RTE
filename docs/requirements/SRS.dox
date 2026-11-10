@@ -254,6 +254,7 @@ block, ...) - `rte_safe_ptr_t` never allocates anything itself.
 | REQ-OAL-LOG-015 | `rte_log_set_level(min_level)` shall set a process-global minimum severity, below which `rte_log_write()` and `rte_log_write_event()` drop the call before dispatching to the OSAdapter (and before any formatting work); `rte_log_get_level()` shall return the current value. The default is `RTE_LOG_LEVEL_DEBUG` (nothing filtered). It is callable at any time from any thread (not setup-only); a `min_level` outside `RTE_LOG_LEVEL_DEBUG..RTE_LOG_LEVEL_ERROR` leaves the threshold unchanged. A concurrent change can only cause one in-flight best-effort log line to be kept or dropped unexpectedly (REQ-OAL-LOG-001), never a torn read. |
 | REQ-OAL-LOG-016 | `rte_log_level_from_string(name, out_level)` shall parse exactly the four canonical spellings `rte_log_level_to_string()` renders (`"DEBUG"`/`"INFO"`/`"WARNING"`/`"ERROR"`, case-sensitive) into `*out_level` and return `RTE_STATUS_OK`; any other `name`, or a NULL `name`/`out_level`, shall return `RTE_STATUS_INVALID_PARAM` and leave `*out_level` unchanged. |
 | REQ-OAL-LOG-017 | A `rte_log_fields_t` builder shall let a caller accumulate space-separated `key=value` pairs — typed via `rte_log_fields_add_str/_u32/_i32/_u64/_i64/_hex_u32/_bool()` — for use as `rte_log_write_event()`'s `extra_fields` (or `info`) argument without hand-rolling `rte_string` chains and without a variadic (MISRA C:2012 Rule 17.1). It shall use only in-struct storage (no allocation), place exactly one separating space between pairs and none at the ends, truncate rather than reject over-long content (REQ-OAL-LOG-001), tolerate a NULL builder / NULL key at every entry point as a silent no-op, and expose the accumulated text as a never-NULL C string via `rte_log_fields_c_str()` (`""` when empty). `rte_log_write_event_fields(...)` shall behave as `rte_log_write_event(...)` with the builder's text as `extra_fields`, an empty or NULL builder being identical to a NULL `extra_fields`. `rte_log_write_event()` shall treat an empty-string `extra_fields` identically to NULL (no field, no trailing space). |
+| REQ-OAL-LOG-018 | `rte_log_register_forward(fn)` shall add `fn` to at most `RTE_LOG_MAX_FORWARDS` (2) forwarders, each called, in registration order and after the OSAdapter's `write()`, with the same level, tag and message for every line `rte_log_write()` and `rte_log_write_event()` hand to the OSAdapter; a line dropped by the threshold (REQ-OAL-LOG-015) or for lack of an OSAdapter reaches no forwarder. Registration is setup-only (REQ-LIFECYCLE-001) and returns `RTE_STATUS_INVALID_PARAM` for NULL, `RTE_STATUS_ALREADY_INITIALIZED` for a forwarder already registered and `RTE_STATUS_RESOURCE_EXHAUSTED` when full. `rte_log_unregister_forward(fn)` shall remove it (callable at any time; `RTE_STATUS_INVALID_PARAM` for NULL or an unregistered `fn`) and free its slot. ADR-042. |
 
 ### 2.7 Controlled reboot — `rte_reboot.h` (ADR-004 §3)
 
@@ -361,7 +362,7 @@ vtable or these ProtocolAdapters yet (netlink and the channel service open their
 A name-addressed publish/subscribe or request/response message endpoint, shaped after the `flows.h` sketch in Annex
 A.1 of the OCORA PI API specification (`fl_open`/`fl_close`/`fl_send`/`fl_receive`/`fl_getattr`/`fl_setattr`) under
 this project's `rte_` prefix. Framework ships the interface and validate-then-dispatch layer; the OSAdapter vtable
-(`rte_osadapter_flow_t`) and `rte_osadapter_flow_register()` live in `include/rte_osadapter/flow/rte_osadapter_flow.h`
+(`rte_osadapter_flow_t`) and `rte_osadapter_flow_register()` live in Platform_SCP_BSP `include/rte_osadapter/flow/rte_osadapter_flow.h`
 (ADR-021 seam). Number 2.14 stays unused: that section moved to 3d.5.
 
 Rows backfilled on 2026-10-04 (G4 item 6 g-1) from the tags already in `rte_flow.h`; the wording restates the header
@@ -745,9 +746,10 @@ set up their sim channels the same way and carry no tag.
 ## 4. Traceability
 
 Every `REQ-*` ID in this document is meant to appear verbatim in the
-Doxygen comment of the header that declares the realising function, under
-`include/` (both `include/rte/` and the OSAdapter vtable headers in
-`include/rte_osadapter/`). A range row (e.g. `REQ-COMMON-BUF-020..025`)
+Doxygen comment of the header that declares the realising function: the
+public headers in RTEC_Platform_Interfaces (`include/rte/`), the OSAdapter
+vtable headers in Platform_SCP_BSP (`include/rte_osadapter/`), and the
+platform-internal headers left in this product's `include/rte/` (ADR-042). A range row (e.g. `REQ-COMMON-BUF-020..025`)
 stands for every ID in its range. Exceptions, which have no tag in
 `include/` by design:
 

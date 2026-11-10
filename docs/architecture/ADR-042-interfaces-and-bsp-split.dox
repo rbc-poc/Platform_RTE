@@ -1,0 +1,59 @@
+/**
+\page platformrte_docs_architecture_ADR_042_interfaces_and_bsp_split ADR-042: Application interfaces and BSP seams as products of their own
+
+\section platformrte_docs_architecture_ADR_042_interfaces_and_bsp_split_status Status
+
+**Accepted (2026-11-10).** Done in one step across Platform_RTE, two new products, the adapter products and RBC_GP.
+
+\section platformrte_docs_architecture_ADR_042_interfaces_and_bsp_split_context Context
+
+Platform_RTE carried three audiences in one repository: the API an application calls (`include/rte/`), the seams a
+board implements (`include/rte_osadapter/`, ADR-021, and the ProtocolAdapter vtable), and the implementation
+(`src/`). ADR-021 separated the first two by directory only. RBC_GP, the composition root of the RBC, used all
+three: it registered the POSIX OSAdapter (`rte_posix_osadapter_register_all()`), the DDS stub as Flow backend
+(`rte_osadapter_flow_register()`, `rte_protocol_adapter_dds_add_route()`), the POSIX channel service resolver, and
+replaced the log OSAdapter with its own wrapper for JRU forwarding, both on A/B and on the Gateway. So the
+application depended on the board, and nothing in the build stopped it.
+
+\section platformrte_docs_architecture_ADR_042_interfaces_and_bsp_split_decision Decision
+
+1. **RTEC_Platform_Interfaces** (`platform/RTEC_Platform_Interfaces`, target `rte::interfaces`, header-only):
+   every public header under `include/rte/` an application or a seam needs, at unchanged include paths. Platform_RTE
+   implements them.
+2. **Platform_SCP_BSP** (`platform/Platform_SCP_BSP`, target `rte::bsp`, header-only): `include/rte_osadapter/` and
+   `rte/oal/protocol/rte_protocol_adapter.h`, at unchanged include paths. Depends on RTEC_Platform_Interfaces only.
+3. **Platform_RTE** keeps the implementation and six platform-internal headers (`election`, `safechannel`,
+   `safety_violation`, `safe_ptr`, `ipc_pubsub`, `ipc_request_reply`). `rte::core` links `rte::interfaces` PUBLIC
+   (build tree; the installed package adds it in `RteFrameworkConfig.cmake`); every library links `rte::bsp`
+   PRIVATE, so no `rte::` target passes the seams on.
+4. **Board bring-up through the interface.** New `rte/bsp/rte_bsp.h` (REQ-BSP-001..006 in RTEC_Platform_Interfaces):
+   `rte_bsp_init()`, `rte_bsp_socket_channels_register()`, `rte_bsp_flow_channels_register()`,
+   `rte_bsp_recorder_start/_write/_stop()`. Implemented by the board's adapter products and chosen at link time
+   (Platform_OS_POSIX, Platform_Protocol_DDS, Platform_Protocol_JRU). A missing implementation is a link error.
+5. **Log forwarders** (REQ-OAL-LOG-018): `rte_log_register_forward()` / `rte_log_unregister_forward()`, two slots,
+   called after the OSAdapter's `write()` for every line it writes. They replace "wrap the log OSAdapter" for copying
+   log lines elsewhere (GP's A/B to Gateway forwarding, the JRU recorder), so the application never touches the
+   log seam.
+6. **Enforcement.** RBC_GP links the adapter libraries `$<LINK_ONLY:...>` (target `gp_board`), and its
+   `gp_platform_interface_boundary` test fails when a GP or GA source includes a platform header that is not in
+   RTEC_Platform_Interfaces (one exception: the generated build stamp `rte/core/rte_core_version.h`). Both new
+   products check that every header compiles on its own and includes nothing outside its allowed set.
+7. **Tests that stand in for a board** (Platform_RTE's own tests, GP's `test_ab_gp_saf_train` with a fixed random
+   source) link `rte::bsp` explicitly. The POSIX OSAdapter's integration tests moved from RBC_GP to
+   Platform_OS_POSIX.
+
+\section platformrte_docs_architecture_ADR_042_interfaces_and_bsp_split_consequences Consequences
+
+- No `#include` changed in any product; only CMake, Conan and the Docker/CI copy lists did.
+- A new board is a new set of adapter products implementing Platform_SCP_BSP and `rte_bsp.h`; the application does
+  not change.
+- `rte_log` gained behaviour (the forwarders). Non-safety (ADR-001 section 4): a forwarder runs on the logging
+  thread and must not block; it must guard its own re-entry if it can log.
+- Platform_OS_POSIX now links `rte::channels` (its channel service registered itself there all along; RBC_GP used
+  to supply that link).
+- Known leftovers: `rte_channel_service.h` (in RTEC_Platform_Interfaces) still declares the channel service
+  OSAdapter vtable and its registration; under Conan the BSP include path reaches consumers of
+  `rteframework::oal` (Conan needs every dependency used by a component), so there the boundary test is the only
+  check. Both are in root `TODO.dox`.
+- Header history before the split stays in this repository; the new products start from a copy.
+*/

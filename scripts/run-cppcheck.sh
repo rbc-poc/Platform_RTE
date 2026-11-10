@@ -42,6 +42,10 @@ elif [ "$1" = "--json" ]; then
     OUTPUT_FILE="$2"
 fi
 
+# ADR-042: the public headers are in the sibling products (override for another layout).
+INTERFACES_DIR="${RTEC_PLATFORM_INTERFACES_DIR:-$PROJECT_ROOT/../RTEC_Platform_Interfaces}"
+BSP_DIR="${PLATFORM_SCP_BSP_DIR:-$PROJECT_ROOT/../Platform_SCP_BSP}"
+
 # Build cppcheck command
 CPPCHECK_CMD="cppcheck \
     --addon=misra \
@@ -50,8 +54,12 @@ CPPCHECK_CMD="cppcheck \
     --inconclusive \
     --suppressions-list=$PROJECT_ROOT/.cppcheck-suppressions \
     -I $PROJECT_ROOT/include \
+    -I $INTERFACES_DIR/include \
+    -I $BSP_DIR/include \
     $PROJECT_ROOT/src \
-    $PROJECT_ROOT/include"
+    $PROJECT_ROOT/include \
+    $INTERFACES_DIR/include \
+    $BSP_DIR/include"
 
 case "$OUTPUT_FORMAT" in
     html)

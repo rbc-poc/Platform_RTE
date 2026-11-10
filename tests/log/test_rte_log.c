@@ -22,6 +22,34 @@
 #include "rte/oal/timer/rte_timer.h"
 #include "rte_osadapter/timer/rte_osadapter_timer.h"
 
+/* --- forwarders (REQ-OAL-LOG-018): count calls, remember the last message --- */
+static int  g_fwd1_calls = 0;
+static int  g_fwd2_calls = 0;
+static char g_fwd1_message[RTE_LOG_EVENT_LINE_MAX_LEN + 16];
+
+static void fwd1(rte_log_level_t level, const char *tag, const char *message)
+{
+    (void)level;
+    (void)tag;
+    g_fwd1_calls++;
+    (void)snprintf(g_fwd1_message, sizeof(g_fwd1_message), "%s", (message != NULL) ? message : "");
+}
+
+static void fwd2(rte_log_level_t level, const char *tag, const char *message)
+{
+    (void)level;
+    (void)tag;
+    (void)message;
+    g_fwd2_calls++;
+}
+
+static void fwd3(rte_log_level_t level, const char *tag, const char *message)
+{
+    (void)level;
+    (void)tag;
+    (void)message;
+}
+
 /* --- mock log OSAdapter: captures the last (level, tag, message) --- */
 static rte_log_level_t g_last_level;
 static char g_last_tag[64];
@@ -289,6 +317,41 @@ int main(void)
                         "Info=i n=7");
         assert(strcmp(g_last_message, expected) == 0);
     }
+
+    /* Forwarders (REQ-OAL-LOG-018): every line the OSAdapter writes also reaches each
+     * registered forwarder, in order; filtered lines reach none; registration is bounded,
+     * refuses NULL and duplicates; unregistering stops delivery. */
+    assert(rte_osadapter_log_register(&g_mock_log_osadapter) == RTE_STATUS_OK);
+    rte_log_set_level(RTE_LOG_LEVEL_DEBUG);
+    assert(rte_log_register_forward(NULL) == RTE_STATUS_INVALID_PARAM);
+    assert(rte_log_register_forward(fwd1) == RTE_STATUS_OK);
+    assert(rte_log_register_forward(fwd1) == RTE_STATUS_ALREADY_INITIALIZED);
+    assert(rte_log_register_forward(fwd2) == RTE_STATUS_OK);
+    assert(rte_log_register_forward(fwd3) == RTE_STATUS_RESOURCE_EXHAUSTED);
+
+    reset_capture();
+    rte_log_write(RTE_LOG_LEVEL_INFO, "TAG", "forwarded");
+    assert(g_write_calls == 1);
+    assert((g_fwd1_calls == 1) && (g_fwd2_calls == 1));
+    assert(strcmp(g_fwd1_message, "forwarded") == 0);
+
+    rte_log_write_event(RTE_LOG_LEVEL_INFO, "WEST", 3U, "A", "B", "T", "i", NULL);
+    assert((g_fwd1_calls == 2) && (g_fwd2_calls == 2));
+    assert(strcmp(g_fwd1_message, g_last_message) == 0);
+
+    rte_log_set_level(RTE_LOG_LEVEL_ERROR);
+    rte_log_write(RTE_LOG_LEVEL_INFO, "TAG", "filtered");
+    assert((g_fwd1_calls == 2) && (g_fwd2_calls == 2));
+    rte_log_set_level(RTE_LOG_LEVEL_DEBUG);
+
+    assert(rte_log_unregister_forward(NULL) == RTE_STATUS_INVALID_PARAM);
+    assert(rte_log_unregister_forward(fwd3) == RTE_STATUS_INVALID_PARAM);
+    assert(rte_log_unregister_forward(fwd1) == RTE_STATUS_OK);
+    rte_log_write(RTE_LOG_LEVEL_INFO, "TAG", "only fwd2");
+    assert((g_fwd1_calls == 2) && (g_fwd2_calls == 3));
+    assert(rte_log_register_forward(fwd3) == RTE_STATUS_OK); /* freed slot reused */
+    assert(rte_log_unregister_forward(fwd2) == RTE_STATUS_OK);
+    assert(rte_log_unregister_forward(fwd3) == RTE_STATUS_OK);
 
     return 0;
 }

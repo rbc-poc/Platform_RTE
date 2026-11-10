@@ -81,6 +81,20 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
 include(RTEHelpers)
 
+# ---------------------------------------------------------------------------
+# ADR-042: the public headers live in two products of their own.
+# RTEC_Platform_Interfaces (rte::interfaces) - the API applications call;
+# Platform_SCP_BSP (rte::bsp) - the OSAdapter/ProtocolAdapter seams a board
+# implements. Both are header-only. Default: add_subdirectory() of the sibling
+# checkout (platform/<product>); RTE_USE_INSTALLED_INTERFACES=ON (or a Conan
+# build) consumes their dist/ instead. A consumer that already created the
+# targets (e.g. RBC_GP adding both first) is respected.
+# ---------------------------------------------------------------------------
+option(RTE_USE_INSTALLED_INTERFACES
+    "Consume RTEC_Platform_Interfaces and Platform_SCP_BSP via find_package() instead of add_subdirectory() of the sibling checkouts" OFF)
+rte_resolve_header_product(rte::interfaces RtecPlatformInterfaces RTEC_Platform_Interfaces)
+rte_resolve_header_product(rte::bsp PlatformScpBsp Platform_SCP_BSP)
+
 if(RTE_ENABLE_COVERAGE)
     if(NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         message(FATAL_ERROR "RTE_ENABLE_COVERAGE requires GCC or Clang (found ${CMAKE_C_COMPILER_ID})")
@@ -248,6 +262,16 @@ target_include_directories(rte_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated_include>
     $<INSTALL_INTERFACE:include>
 )
+# ADR-042: every consumer of the platform sees the application interfaces;
+# the BSP seams stay PRIVATE (implementation only) so they do not leak into
+# an application's include path through any rte:: target. Build tree only:
+# the installed package adds rte::interfaces to rte::core itself
+# (RteFrameworkConfig.cmake) - an $<INSTALL_INTERFACE:rte::interfaces> here
+# would make install(EXPORT) demand that target in this export set.
+target_link_libraries(rte_core
+    PUBLIC  $<BUILD_INTERFACE:rte::interfaces>
+    PRIVATE $<BUILD_INTERFACE:rte::bsp>
+)
 rte_set_warnings(rte_core)
 set_target_properties(rte_core PROPERTIES EXPORT_NAME core)
 add_library(rte::core ALIAS rte_core)
@@ -324,7 +348,7 @@ target_include_directories(rte_oal PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(rte_oal PUBLIC rte_core)
+target_link_libraries(rte_oal PUBLIC rte_core PRIVATE $<BUILD_INTERFACE:rte::bsp>)
 rte_set_warnings(rte_oal)
 set_target_properties(rte_oal PROPERTIES EXPORT_NAME oal)
 add_library(rte::oal ALIAS rte_oal)
@@ -392,7 +416,7 @@ target_include_directories(rte_channels PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(rte_channels PUBLIC rte_core rte_oal)
+target_link_libraries(rte_channels PUBLIC rte_core rte_oal PRIVATE $<BUILD_INTERFACE:rte::bsp>)
 rte_set_warnings(rte_channels)
 set_target_properties(rte_channels PROPERTIES EXPORT_NAME channels)
 add_library(rte::channels ALIAS rte_channels)
@@ -578,26 +602,10 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
         COMPONENT development
     )
 
-    # Install OS-osadapter adaptation headers (ADR-021) as their own component -
-    # a real application never includes anything under rte_osadapter/; only
-    # the platform integrator wiring a concrete OSAdapter does. Kept as a
-    # separate top-level tree (not a subfolder of include/rte) so the
-    # two audiences are visibly, physically separate, not just conventionally
-    # so. Started as a timer-only pilot; timer, reboot and platform (ADR-035)
-    # use it today, and more modules move here incrementally. install(DIRECTORY)
-    # copies the whole tree, so a newly-split module needs no change here.
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include/rte_osadapter")
-        install(DIRECTORY include/rte_osadapter
-            DESTINATION ${INCLUDE_INSTALL_DIR}
-            COMPONENT osadapter-development
-        )
-    endif()
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/include/rte_osadapter")
-        install(DIRECTORY include/rte_osadapter
-            DESTINATION ${INCLUDE_INSTALL_DIR}
-            COMPONENT osadapter-development
-        )
-    endif()
+    # ADR-042: the application interfaces and the OSAdapter seams (ADR-021's
+    # rte_osadapter/ tree) are installed by RTEC_Platform_Interfaces and
+    # Platform_SCP_BSP into their own dist/; this tree holds the implementation
+    # and the few platform-internal headers left in include/rte.
 
     # Install CMake modules (for reuse by downstream projects)
     install(FILES

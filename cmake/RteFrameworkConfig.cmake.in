@@ -63,7 +63,19 @@ set(RteFramework_VERSION "@RTE_FRAMEWORK_VERSION@")
 # which listed 12 stale pre-ADR-023 per-feature library names and required
 # manual linking against raw archive names with no transitive dependency
 # information.
+# ADR-042: rte::core links rte::interfaces (RTEC_Platform_Interfaces). Found on
+# CMAKE_PREFIX_PATH (Conan, an integrator), else in the sibling checkout's
+# dist/ of the workspace layout (platform/RTEC_Platform_Interfaces).
+include(CMakeFindDependencyMacro)
+if(NOT TARGET rte::interfaces)
+    find_package(RtecPlatformInterfaces CONFIG QUIET)
+    if(NOT RtecPlatformInterfaces_FOUND)
+        find_dependency(RtecPlatformInterfaces CONFIG NO_DEFAULT_PATH
+            PATHS "${_RteFramework_PREFIX}/../RTEC_Platform_Interfaces/dist/@RTE_DIST_PLATFORM_DIR@")
+    endif()
+endif()
 include("${CMAKE_CURRENT_LIST_DIR}/RteFrameworkTargets.cmake")
+set_property(TARGET rte::core APPEND PROPERTY INTERFACE_LINK_LIBRARIES rte::interfaces)
 
 # RteFrameworkTargets.cmake (CMake's own install(EXPORT ...) boilerplate)
 # computes its own _IMPORT_PREFIX by walking a FIXED number of parent

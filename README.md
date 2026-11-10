@@ -29,26 +29,25 @@ It does **not** implement any operating-system OSAdapter (Platform_OS_POSIX), an
 
 ## Interfaces exposed to other products
 
-| Interface | Header directory | Consumed by | Notes |
+Since ADR-042 the headers live in two products of their own; Platform_RTE implements them:
+
+| Interface | Product | Consumed by | Notes |
 |---|---|---|---|
-| **PI-API** (`rte_flow_*`) | `include/rte/oal/flow/` | RBC_GP, RBC_GA | Name-addressed publish/subscribe endpoint shaped after OCORA's `flows.h`; the intended public API of the platform |
-| **Application manager** | `include/rte/app/appmanager/` | RBC_GP, RBC_GA | Lifecycle, stages, cycle hooks, checkpoint result hook |
-| **Safe state** | `include/rte/utils/safestate/` | all | `RTE_ASSERT`, `RTE_SAFESTATE`, `RTE_REBOOT`, cleanup handler registration |
-| **Redundancy services** | `include/rte/redundancy/{voter,cross_comparator,checkpoint,channel_link,dual,site_role,safechannel,checksum,watchdog}/` | RBC_GP | Used directly today; narrowing to the PI-API is tracked in the root `TODO.dox` |
-| **Channel service** | `include/rte/redundancy/channel_service/` | RBC_GP, gateways | Named channel setup, read, send, close; includes the Flow-backed variant |
-| **Redundancy configuration** | `include/rte/redundancy/config/` | integrator | Loads a JSON file (topology, replicas, quorum, `standby_mode`, roles, channel definitions) and calls the application's registered capability callback |
-| **State registration** | `include/rte/redundancy/state_transfer/` | integrator | Application lists the fields that must survive a promotion |
-| **OSAdapter seams** | `include/rte/oal/<service>/*_osadapter.h`, `oal/flow`, `oal/protocol` | Platform_OS_POSIX, Platform_Protocol_DDS | One vtable per OAL service, `rte_osadapter_flow_t`, `rte_protocol_adapter_ops_t` |
-| **Utilities** | `include/rte/utils/` | all | Status, types, cast, buffer, string |
-| **Build artifacts** | `dist/<platform>/`, CMake package `RteFramework`, Conan `rteframework/0.1.0` | all C products | Targets `rte::core`, `::oal`, `::channels`, `::appmanager` |
+| **Application API**: PI-API (`rte_flow_*`), application manager, safe state, OS services, redundancy services, channel service, redundancy configuration, state registration, log forwarders, utilities | [RTEC_Platform_Interfaces](https://github.com/rbc-poc/RTEC_Platform_Interfaces) (`rte::interfaces`) | RBC_GP, RBC_GA, RBC_SA, Platform_Protocol_* | Same include paths as before (`rte/<area>/...`). The board bring-up header `rte/bsp/rte_bsp.h` there is implemented by the adapter products, not here |
+| **OSAdapter and ProtocolAdapter seams** | [Platform_SCP_BSP](https://github.com/rbc-poc/Platform_SCP_BSP) (`rte::bsp`) | Platform_OS_POSIX, Platform_Protocol_DDS, Platform_Protocol_JRU | One vtable per OAL service; the registration functions are implemented here |
+| **Build stamp** | `include/rte/core/rte_core_version.h.in` (generated) | RBC_GP | `rte_core_get_version()`, `RTE_FRAMEWORK_VERSION` |
+| **Platform-internal headers** | `include/rte/` (election, safechannel, safety violation, safe pointer, IPC pub/sub and request/reply stubs) | Platform_RTE, its examples | Not part of the application interface |
+| **Build artifacts** | `dist/<platform>/`, CMake package `RteFramework`, Conan `rteframework/0.1.0` | all C products | Targets `rte::core` (carries `rte::interfaces`), `::oal`, `::channels`, `::appmanager`; `rte::bsp` is linked privately |
 
 Every public function has a Doxygen block with pre-conditions, post-conditions and requirement IDs.
 See [docs/DOCUMENTATION_INDEX.dox](docs/DOCUMENTATION_INDEX.dox) for the per-module guides.
 
 ## Interfaces required
 
-Only the C standard library and, at run time, one registered OSAdapter per OAL service used. A build
-that links no OSAdapter cannot run the services; `Platform_OS_POSIX` is the reference OSAdapter.
+RTEC_Platform_Interfaces and Platform_SCP_BSP (header-only, sibling checkouts under `platform/` by
+default, their `dist/` with `-DRTE_USE_INSTALLED_INTERFACES=ON`), the C standard library and, at run
+time, one registered OSAdapter per OAL service used. A build that links no OSAdapter cannot run the
+services; `Platform_OS_POSIX` is the reference OSAdapter.
 
 ## Build and verify
 
@@ -69,7 +68,7 @@ and `platform/toolchains/`. Coding rules: [CLAUDE.md](https://github.com/rbc-poc
 ## Layout
 
 ```text
-include/rte/<area>/<feature>/   public header per feature (ADR-007)
+include/rte/<area>/<feature>/   platform-internal headers and the version stamp (public ones: ADR-042)
 src/<feature>/                      implementation, built into 4 library targets (ADR-023)
 tests/<feature>/                    one CTest file per feature
 docs/                               guides, ADRs, requirements (SRS), safety, templates

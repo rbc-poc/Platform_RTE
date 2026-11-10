@@ -152,3 +152,32 @@ function(rte_verify_conventions)
 
   message(STATUS "✓ Conventions check complete")
 endfunction()
+
+# ADR-042: makes TARGET (rte::interfaces or rte::bsp) available. Nothing to do
+# when a consumer already created it. RTE_USE_INSTALLED_INTERFACES=ON: the
+# package from CMAKE_PREFIX_PATH (Conan, an integrator) or else the sibling
+# checkout's dist/<platform>/. Otherwise add_subdirectory() of the sibling
+# checkout platform/<DIRNAME>, overridable with -D<DIRNAME>_DIR=<path>.
+# Usage: rte_resolve_header_product(rte::bsp PlatformScpBsp Platform_SCP_BSP)
+function(rte_resolve_header_product TARGET PACKAGE DIRNAME)
+  if(TARGET ${TARGET})
+    return()
+  endif()
+  set(${DIRNAME}_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../${DIRNAME}" CACHE PATH "Path to a ${DIRNAME} checkout")
+  if(RTE_USE_INSTALLED_INTERFACES)
+    find_package(${PACKAGE} CONFIG QUIET)
+    if(NOT ${PACKAGE}_FOUND)
+      find_package(${PACKAGE} CONFIG REQUIRED NO_DEFAULT_PATH
+        PATHS "${${DIRNAME}_DIR}/dist/${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+  else()
+    if(NOT EXISTS "${${DIRNAME}_DIR}/CMakeLists.txt")
+      message(FATAL_ERROR "${DIRNAME} not found at ${${DIRNAME}_DIR} - check it out next to "
+                          "Platform_RTE or pass -D${DIRNAME}_DIR=/path/to/${DIRNAME}")
+    endif()
+    add_subdirectory("${${DIRNAME}_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${DIRNAME}-build")
+  endif()
+  if(NOT TARGET ${TARGET})
+    message(FATAL_ERROR "${DIRNAME} did not provide ${TARGET}")
+  endif()
+endfunction()

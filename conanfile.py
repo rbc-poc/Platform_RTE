@@ -56,6 +56,9 @@ class RTEFrameworkConan(ConanFile):
         "with_checkpoint", "with_dual", "with_safechannel", "with_appmanager",
     ]
 
+    # ADR-042: the public headers are in their own header-only products.
+    requires = ("rtecplatforminterfaces/0.1.0", "platformscpbsp/0.1.0")
+
     exports_sources = (
         "CMakeLists.txt",
         "cmake/*",
@@ -95,6 +98,7 @@ class RTEFrameworkConan(ConanFile):
     def generate(self):
         tc = CMakeToolchain(self)
         tc.cache_variables["RTE_BUILD_TESTS"] = False
+        tc.cache_variables["RTE_USE_INSTALLED_INTERFACES"] = True
         if self.options.get_safe("fPIC") is not None:
             tc.cache_variables["CMAKE_POSITION_INDEPENDENT_CODE"] = bool(self.options.fPIC)
         for opt_name in self._feature_options:
@@ -135,12 +139,16 @@ class RTEFrameworkConan(ConanFile):
         self.cpp_info.components["core"].libs = ["rte_core"]
         self.cpp_info.components["core"].includedirs = [includedir]
         self.cpp_info.components["core"].libdirs = [libdir]
+        self.cpp_info.components["core"].requires = ["rtecplatforminterfaces::rtecplatforminterfaces"]
 
         self.cpp_info.components["oal"].set_property("cmake_target_name", "rte::oal")
         self.cpp_info.components["oal"].libs = ["rte_oal"]
         self.cpp_info.components["oal"].includedirs = [includedir]
         self.cpp_info.components["oal"].libdirs = [libdir]
-        self.cpp_info.components["oal"].requires = ["core"]
+        # Conan requires every direct dependency to be used by a component; the BSP seams are
+        # needed only to build rte_oal, so a Conan consumer also sees their include path (a
+        # plain CMake build keeps them private). RBC_GP's boundary test catches any use.
+        self.cpp_info.components["oal"].requires = ["core", "platformscpbsp::platformscpbsp"]
 
         self.cpp_info.components["channels"].set_property("cmake_target_name", "rte::channels")
         self.cpp_info.components["channels"].libs = ["rte_channels"]

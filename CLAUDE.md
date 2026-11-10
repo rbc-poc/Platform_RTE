@@ -46,3 +46,14 @@ recipe (`rteframework/0.1.0`) mirrors every `RTE_ENABLE_*` option as `with_*` an
 `oal`, `channels`, `appmanager`. Its `exports_sources` must include `tools/*` (a missed entry once broke
 `conan create`), and `package_info()` must translate Conan `os`/`arch` to the CMake platform string (Conan `armv8` is
 `arm64` on Darwin and `aarch64` on Linux). Keep both the plain and the Conan path working.
+
+## Headers live in two other products (ADR-042, 2026-11-10)
+
+The application API is in `platform/RTEC_Platform_Interfaces` (`rte::interfaces`) and the OSAdapter/ProtocolAdapter
+seams in `platform/Platform_SCP_BSP` (`rte::bsp`); this repository keeps `src/`, the version stamp template and six
+internal headers. A change to a public function edits the header there and the implementation here, and is
+committed in both. `rte::core` passes `rte::interfaces` on; every library links `rte::bsp` PRIVATE - keep it so,
+an application must not see the seams. Tests link `rte::bsp` (`tests/CMakeLists.txt`, they register fake
+OSAdapters). The CMake build adds both sibling checkouts (`rte_resolve_header_product()`, `cmake/RTEHelpers.cmake`);
+`-DRTE_USE_INSTALLED_INTERFACES=ON` and the Conan recipe take their packages instead.
+

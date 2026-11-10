@@ -2,6 +2,10 @@
 # no-ops (unused variables and functions, and checks that silently never run).
 add_compile_options(-UNDEBUG)
 
+# ADR-042: a test stands in for the board - it registers fake OSAdapters
+# through the Platform_SCP_BSP seams - so every test here sees rte::bsp.
+link_libraries(rte::bsp)
+
 # Minimal assert()-based CTest harness placeholder.
 # TODO: replace with Unity/CMock (or equivalent qualified framework) before
 # this is used as SIL 3/4 verification evidence - see ADR-001 section 7.

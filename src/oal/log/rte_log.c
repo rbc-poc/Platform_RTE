@@ -40,6 +40,10 @@ static const rte_osadapter_log_t *s_osadapter = NULL;
  *         behaviour before this threshold existed. */
 static rte_log_level_t s_min_level = RTE_LOG_LEVEL_DEBUG;
 
+/** @brief Forwarders given every line after the OSAdapter (rte_log_register_forward()); unused
+ *         slots are NULL. */
+static rte_log_forward_fn s_forwards[RTE_LOG_MAX_FORWARDS] = { NULL, NULL };
+
 /** @brief The four canonical spellings, kept in sync with
  *         rte_log_level_to_string(). */
 static const rte_log_level_name_t s_level_names[] = {
@@ -74,6 +78,12 @@ static void rte_log_append_event_field(rte_string_t *line, const char *key, cons
  * @param value  Value to format.
  */
 static void rte_log_append_event_field_u32(rte_string_t *line, const char *key, uint32_t value);
+
+/**
+ * @brief Hands one line to the OSAdapter, then to every registered forwarder.
+ *        The caller has checked that an OSAdapter with a write() is registered.
+ */
+static void rte_log_emit(rte_log_level_t level, const char *tag, const char *message);
 
 
 /** Global functions */
@@ -119,7 +129,7 @@ void rte_log_write(rte_log_level_t level, const char *tag, const char *message)
         /* Below the runtime threshold (rte_log_set_level()) - dropped. */
         return;
     }
-    s_osadapter->write(level, tag, message);
+    rte_log_emit(level, tag, message);
 }
 
 rte_status_t rte_log_level_from_string(const char *name, rte_log_level_t *out_level)
@@ -248,7 +258,67 @@ void rte_log_write_event(rte_log_level_t level,
     }
 
     (void)rte_string_c_str(&line, &line_cstr);
-    s_osadapter->write(level, source, (line_cstr != NULL) ? line_cstr : "");
+    rte_log_emit(level, source, (line_cstr != NULL) ? line_cstr : "");
+}
+
+rte_status_t rte_log_register_forward(rte_log_forward_fn fn)
+{
+    rte_status_t status = RTE_STATUS_OK;
+    uint32_t     free_slot = RTE_LOG_MAX_FORWARDS;
+    uint32_t     i;
+
+    if (fn == NULL)
+    {
+        status = RTE_STATUS_INVALID_PARAM;
+    }
+    else
+    {
+        /* REQ-LIFECYCLE-001: like rte_osadapter_log_register(), a setup-only action. */
+        status = rte_lifecycle_check_setup_allowed();
+    }
+    for (i = 0U; (status == RTE_STATUS_OK) && (i < RTE_LOG_MAX_FORWARDS); i++)
+    {
+        if (s_forwards[i] == fn)
+        {
+            status = RTE_STATUS_ALREADY_INITIALIZED;
+        }
+        else if ((s_forwards[i] == NULL) && (free_slot == RTE_LOG_MAX_FORWARDS))
+        {
+            free_slot = i;
+        }
+        else
+        {
+            /* slot taken by another forwarder */
+        }
+    }
+    if (status == RTE_STATUS_OK)
+    {
+        if (free_slot == RTE_LOG_MAX_FORWARDS)
+        {
+            status = RTE_STATUS_RESOURCE_EXHAUSTED;
+        }
+        else
+        {
+            s_forwards[free_slot] = fn;
+        }
+    }
+    return status;
+}
+
+rte_status_t rte_log_unregister_forward(rte_log_forward_fn fn)
+{
+    rte_status_t status = RTE_STATUS_INVALID_PARAM;
+    uint32_t     i;
+
+    for (i = 0U; (fn != NULL) && (status != RTE_STATUS_OK) && (i < RTE_LOG_MAX_FORWARDS); i++)
+    {
+        if (s_forwards[i] == fn)
+        {
+            s_forwards[i] = NULL;
+            status = RTE_STATUS_OK;
+        }
+    }
+    return status;
 }
 
 void rte_log_fields_reset(rte_log_fields_t *fields)
@@ -399,4 +469,20 @@ static void rte_log_append_event_field_u32(rte_string_t *line, const char *key, 
     (void)rte_string_from_u32(&num, value);
     (void)rte_string_c_str(&num, &num_cstr);
     rte_log_append_event_field(line, key, num_cstr);
+}
+
+static void rte_log_emit(rte_log_level_t level, const char *tag, const char *message)
+{
+    uint32_t i;
+
+    s_osadapter->write(level, tag, message);
+    for (i = 0U; i < RTE_LOG_MAX_FORWARDS; i++)
+    {
+        rte_log_forward_fn fn = s_forwards[i];
+
+        if (fn != NULL)
+        {
+            fn(level, tag, message);
+        }
+    }
 }

@@ -11,7 +11,7 @@ target_include_directories(rte_appmanager
 # (checkpoint - required by the optional ADR-019 checkpoint integration,
 # rte_channel_checkpoint() is called from rte_appmanager_run() whenever
 # config->checkpoint is non-NULL).
-target_link_libraries(rte_appmanager PUBLIC rte_core rte_oal rte_channels)
+target_link_libraries(rte_appmanager PUBLIC rte_core rte_oal rte_channels PRIVATE $<BUILD_INTERFACE:rte::bsp>)
 
 rte_set_warnings(rte_appmanager)
 set_target_properties(rte_appmanager PROPERTIES EXPORT_NAME appmanager)

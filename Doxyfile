@@ -2,7 +2,9 @@ PROJECT_NAME           = "Safe API Framework"
 PROJECT_NUMBER         = $(PROJECT_NUMBER)  # set by docs.yml / a local build: "<VERSION file> build <short-sha>"
 PROJECT_BRIEF          = "Layered API framework for safety-related applications (ERTMS RBC reference targeting CENELEC EN 50128 SIL 4)"
 OUTPUT_DIRECTORY       = docs/api
-INPUT                  = README.md include src docs/architecture docs/CROSS_COMPILATION.dox docs/requirements docs/MODULES.dox docs/REDUNDANCY_ARCHITECTURE.dox PROJECT_BOARD.dox docs examples DOCUMENTATION.dox
+INPUT                  = README.md include ../RTEC_Platform_Interfaces/include ../Platform_SCP_BSP/include src docs/architecture docs/CROSS_COMPILATION.dox docs/requirements docs/MODULES.dox docs/REDUNDANCY_ARCHITECTURE.dox PROJECT_BOARD.dox docs examples DOCUMENTATION.dox
+# ADR-042: the public headers this product implements live in the sibling products above
+# (workspace layout); kept in this site so the module guides still resolve their groups.
 FILE_PATTERNS          = *.h *.c *.dox *.md
 RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = README.md
